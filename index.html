@@ -1,0 +1,1812 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>Astro Navigator — Astroboat</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Exo+2:wght@300;400;600&display=swap');
+
+  :root {
+    --neon-blue: #00d4ff;
+    --neon-purple: #b44fff;
+    --neon-green: #00ff9f;
+    --neon-orange: #ff7a00;
+    --neon-red: #ff2d55;
+    --bg-deep: #03050f;
+    --bg-panel: rgba(5, 10, 30, 0.92);
+    --text-main: #e8f4ff;
+    --text-dim: #6a8aaa;
+    --glow-blue: 0 0 20px rgba(0,212,255,0.6);
+    --glow-purple: 0 0 20px rgba(180,79,255,0.6);
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: var(--bg-deep);
+    color: var(--text-main);
+    font-family: 'Exo 2', sans-serif;
+    overflow: hidden;
+    width: 100vw;
+    height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  #gameWrapper {
+    position: relative;
+    width: 100vw;
+    height: 100vh;
+    max-width: 100%;
+    overflow: hidden;
+  }
+
+  #gameCanvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+    touch-action: none;
+  }
+
+  /* ── HUD ───────────────────────────────────────────── */
+  #hud {
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    padding: 12px 20px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    pointer-events: none;
+    z-index: 10;
+    background: linear-gradient(180deg, rgba(3,5,15,0.9) 0%, transparent 100%);
+  }
+
+  .hud-block {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+  }
+
+  .hud-label {
+    font-family: 'Orbitron', monospace;
+    font-size: 9px;
+    letter-spacing: 3px;
+    color: var(--text-dim);
+    text-transform: uppercase;
+  }
+
+  .hud-value {
+    font-family: 'Orbitron', monospace;
+    font-size: 22px;
+    font-weight: 700;
+    color: var(--neon-blue);
+    text-shadow: var(--glow-blue);
+    line-height: 1;
+  }
+
+  .hud-value.purple { color: var(--neon-purple); text-shadow: var(--glow-purple); }
+  .hud-value.green  { color: var(--neon-green); text-shadow: 0 0 20px rgba(0,255,159,0.6); }
+  .hud-value.orange { color: var(--neon-orange); text-shadow: 0 0 20px rgba(255,122,0,0.6); }
+
+  #lives-display {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+  }
+
+  .life-icon {
+    font-size: 18px;
+    filter: drop-shadow(0 0 6px rgba(255,45,85,0.8));
+    transition: all 0.3s;
+  }
+  .life-icon.lost { opacity: 0.2; filter: none; }
+
+  #shieldBar {
+    width: 80px;
+    height: 6px;
+    background: rgba(255,255,255,0.1);
+    border-radius: 3px;
+    overflow: hidden;
+    border: 1px solid rgba(0,212,255,0.2);
+  }
+  #shieldFill {
+    height: 100%;
+    width: 0%;
+    background: linear-gradient(90deg, var(--neon-blue), var(--neon-purple));
+    border-radius: 3px;
+    transition: width 0.3s;
+    box-shadow: 0 0 8px var(--neon-blue);
+  }
+
+  /* ── COMBO POPUP ────────────────────────────────────── */
+  #comboDisplay {
+    position: absolute;
+    top: 80px;
+    left: 50%;
+    transform: translateX(-50%);
+    font-family: 'Orbitron', monospace;
+    font-size: 28px;
+    font-weight: 900;
+    color: var(--neon-orange);
+    text-shadow: 0 0 30px rgba(255,122,0,0.9);
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.3s;
+    z-index: 15;
+    letter-spacing: 4px;
+  }
+
+  /* ── SCREENS ────────────────────────────────────────── */
+  .screen {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    z-index: 50;
+    background: radial-gradient(ellipse at center, rgba(10,15,40,0.97) 0%, rgba(3,5,15,0.99) 100%);
+    padding: 20px;
+  }
+
+  .screen.hidden { display: none; }
+
+  /* Stars BG on screens */
+  .screen::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background-image:
+      radial-gradient(1px 1px at 15% 20%, rgba(255,255,255,0.8) 0%, transparent 100%),
+      radial-gradient(1px 1px at 75% 10%, rgba(255,255,255,0.6) 0%, transparent 100%),
+      radial-gradient(1.5px 1.5px at 40% 70%, rgba(255,255,255,0.7) 0%, transparent 100%),
+      radial-gradient(1px 1px at 85% 60%, rgba(255,255,255,0.5) 0%, transparent 100%),
+      radial-gradient(1px 1px at 25% 85%, rgba(255,255,255,0.6) 0%, transparent 100%),
+      radial-gradient(2px 2px at 60% 35%, rgba(100,200,255,0.5) 0%, transparent 100%),
+      radial-gradient(1px 1px at 90% 80%, rgba(255,255,255,0.4) 0%, transparent 100%),
+      radial-gradient(1px 1px at 5% 50%, rgba(255,255,255,0.5) 0%, transparent 100%);
+    pointer-events: none;
+  }
+
+  .logo-container {
+    margin-bottom: 8px;
+    position: relative;
+  }
+
+  .logo-brand {
+    font-family: 'Orbitron', monospace;
+    font-size: 11px;
+    font-weight: 400;
+    letter-spacing: 8px;
+    color: var(--text-dim);
+    text-align: center;
+    text-transform: uppercase;
+    margin-bottom: 6px;
+  }
+
+  .logo-title {
+    font-family: 'Orbitron', monospace;
+    font-size: clamp(36px, 7vw, 68px);
+    font-weight: 900;
+    text-align: center;
+    line-height: 1;
+    background: linear-gradient(135deg, var(--neon-blue) 0%, var(--neon-purple) 50%, var(--neon-blue) 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+    background-size: 200% 200%;
+    animation: shimmer 3s ease infinite;
+    filter: drop-shadow(0 0 30px rgba(0,212,255,0.4));
+  }
+
+  @keyframes shimmer {
+    0%, 100% { background-position: 0% 50%; }
+    50% { background-position: 100% 50%; }
+  }
+
+  .subtitle {
+    font-family: 'Exo 2', sans-serif;
+    font-size: 13px;
+    letter-spacing: 4px;
+    color: var(--neon-purple);
+    text-shadow: var(--glow-purple);
+    text-transform: uppercase;
+    margin-top: 4px;
+    text-align: center;
+  }
+
+  .divider {
+    width: 200px;
+    height: 1px;
+    background: linear-gradient(90deg, transparent, var(--neon-blue), transparent);
+    margin: 24px auto;
+    box-shadow: 0 0 10px var(--neon-blue);
+  }
+
+  .instructions {
+    max-width: 460px;
+    text-align: center;
+    font-size: 13px;
+    line-height: 1.9;
+    color: var(--text-dim);
+    margin-bottom: 24px;
+  }
+
+  .instructions strong {
+    color: var(--neon-blue);
+    font-weight: 600;
+  }
+
+  .controls-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    max-width: 400px;
+    width: 100%;
+    margin-bottom: 28px;
+  }
+
+  .ctrl-item {
+    background: rgba(0,212,255,0.05);
+    border: 1px solid rgba(0,212,255,0.15);
+    border-radius: 10px;
+    padding: 10px 14px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 12px;
+    color: var(--text-dim);
+  }
+
+  .ctrl-item span:first-child {
+    font-size: 20px;
+  }
+
+  .btn {
+    font-family: 'Orbitron', monospace;
+    font-size: 14px;
+    font-weight: 700;
+    letter-spacing: 3px;
+    padding: 16px 48px;
+    border: none;
+    border-radius: 50px;
+    cursor: pointer;
+    position: relative;
+    overflow: hidden;
+    transition: all 0.3s;
+    text-transform: uppercase;
+  }
+
+  .btn-primary {
+    background: linear-gradient(135deg, var(--neon-blue), var(--neon-purple));
+    color: #fff;
+    box-shadow: 0 0 30px rgba(0,212,255,0.4), 0 0 60px rgba(180,79,255,0.2);
+  }
+
+  .btn-primary:hover {
+    transform: translateY(-2px) scale(1.03);
+    box-shadow: 0 0 40px rgba(0,212,255,0.6), 0 0 80px rgba(180,79,255,0.3);
+  }
+
+  .btn-primary:active { transform: scale(0.97); }
+
+  .btn::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(135deg, rgba(255,255,255,0.2) 0%, transparent 60%);
+    border-radius: 50px;
+  }
+
+  .btn-secondary {
+    background: transparent;
+    color: var(--neon-blue);
+    border: 1px solid rgba(0,212,255,0.4);
+    font-size: 12px;
+    padding: 12px 32px;
+    margin-top: 10px;
+  }
+  .btn-secondary:hover {
+    background: rgba(0,212,255,0.08);
+    border-color: var(--neon-blue);
+  }
+
+  /* ── QUIZ OVERLAY ───────────────────────────────────── */
+  #quizOverlay {
+    position: absolute;
+    inset: 0;
+    z-index: 40;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(3,5,15,0.85);
+    backdrop-filter: blur(4px);
+    padding: 20px;
+  }
+  #quizOverlay.hidden { display: none; }
+
+  #quizPanel {
+    background: var(--bg-panel);
+    border: 1px solid rgba(0,212,255,0.25);
+    border-radius: 20px;
+    padding: 28px;
+    max-width: 480px;
+    width: 100%;
+    box-shadow: 0 0 60px rgba(0,212,255,0.1), 0 0 120px rgba(180,79,255,0.05);
+    animation: panelIn 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+
+  @keyframes panelIn {
+    from { transform: scale(0.85); opacity: 0; }
+    to   { transform: scale(1);    opacity: 1; }
+  }
+
+  .quiz-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 16px;
+  }
+
+  .quiz-badge {
+    font-family: 'Orbitron', monospace;
+    font-size: 9px;
+    letter-spacing: 3px;
+    color: var(--neon-purple);
+    text-transform: uppercase;
+    background: rgba(180,79,255,0.1);
+    border: 1px solid rgba(180,79,255,0.3);
+    padding: 4px 12px;
+    border-radius: 20px;
+  }
+
+  #quizTimer {
+    font-family: 'Orbitron', monospace;
+    font-size: 22px;
+    font-weight: 700;
+    color: var(--neon-orange);
+    text-shadow: 0 0 15px rgba(255,122,0,0.7);
+  }
+
+  #quizTimerBar {
+    width: 100%;
+    height: 4px;
+    background: rgba(255,255,255,0.08);
+    border-radius: 2px;
+    margin-bottom: 20px;
+    overflow: hidden;
+  }
+  #quizTimerFill {
+    height: 100%;
+    width: 100%;
+    background: linear-gradient(90deg, var(--neon-green), var(--neon-orange), var(--neon-red));
+    border-radius: 2px;
+    transition: width 0.1s linear;
+  }
+
+  #quizQuestion {
+    font-size: 16px;
+    font-weight: 600;
+    line-height: 1.5;
+    margin-bottom: 20px;
+    color: var(--text-main);
+  }
+
+  #quizOptions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+  }
+
+  .quiz-opt {
+    background: rgba(255,255,255,0.04);
+    border: 1px solid rgba(255,255,255,0.1);
+    border-radius: 12px;
+    padding: 12px 16px;
+    font-family: 'Exo 2', sans-serif;
+    font-size: 13px;
+    color: var(--text-main);
+    cursor: pointer;
+    transition: all 0.2s;
+    text-align: left;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .quiz-opt:hover {
+    background: rgba(0,212,255,0.08);
+    border-color: rgba(0,212,255,0.4);
+    transform: translateY(-1px);
+  }
+
+  .quiz-opt.correct {
+    background: rgba(0,255,159,0.15);
+    border-color: var(--neon-green);
+    color: var(--neon-green);
+  }
+
+  .quiz-opt.wrong {
+    background: rgba(255,45,85,0.15);
+    border-color: var(--neon-red);
+    color: var(--neon-red);
+  }
+
+  /* ── FACT OVERLAY ───────────────────────────────────── */
+  #factOverlay {
+    position: absolute;
+    inset: 0;
+    z-index: 45;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(3,5,15,0.9);
+    backdrop-filter: blur(6px);
+    padding: 20px;
+  }
+  #factOverlay.hidden { display: none; }
+
+  #factPanel {
+    background: var(--bg-panel);
+    border: 1px solid rgba(180,79,255,0.3);
+    border-radius: 24px;
+    padding: 36px;
+    max-width: 460px;
+    width: 100%;
+    text-align: center;
+    box-shadow: 0 0 80px rgba(180,79,255,0.12);
+    animation: panelIn 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+
+  .fact-icon { font-size: 48px; margin-bottom: 16px; display: block; }
+
+  .fact-label {
+    font-family: 'Orbitron', monospace;
+    font-size: 9px;
+    letter-spacing: 4px;
+    color: var(--neon-purple);
+    text-transform: uppercase;
+    margin-bottom: 12px;
+  }
+
+  #factText {
+    font-size: 16px;
+    line-height: 1.7;
+    color: var(--text-main);
+    margin-bottom: 24px;
+  }
+
+  #factLevel {
+    font-family: 'Orbitron', monospace;
+    font-size: 28px;
+    font-weight: 900;
+    color: var(--neon-blue);
+    text-shadow: var(--glow-blue);
+    margin-bottom: 4px;
+  }
+
+  /* ── GAME OVER SCREEN ───────────────────────────────── */
+  #finalScore {
+    font-family: 'Orbitron', monospace;
+    font-size: clamp(52px, 10vw, 88px);
+    font-weight: 900;
+    color: var(--neon-blue);
+    text-shadow: var(--glow-blue);
+    line-height: 1;
+    margin: 8px 0;
+  }
+
+  .score-breakdown {
+    display: flex;
+    gap: 24px;
+    margin: 16px 0 24px;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+
+  .score-item {
+    text-align: center;
+  }
+
+  .score-item-val {
+    font-family: 'Orbitron', monospace;
+    font-size: 20px;
+    font-weight: 700;
+  }
+
+  .score-item-lbl {
+    font-size: 10px;
+    letter-spacing: 2px;
+    color: var(--text-dim);
+    text-transform: uppercase;
+  }
+
+  /* ── LEADERBOARD ────────────────────────────────────── */
+  #leaderboard {
+    width: 100%;
+    max-width: 380px;
+    margin: 0 auto 20px;
+  }
+
+  .lb-title {
+    font-family: 'Orbitron', monospace;
+    font-size: 11px;
+    letter-spacing: 4px;
+    color: var(--text-dim);
+    text-transform: uppercase;
+    text-align: center;
+    margin-bottom: 10px;
+  }
+
+  .lb-entry {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 8px 14px;
+    border-radius: 8px;
+    margin-bottom: 6px;
+    background: rgba(255,255,255,0.03);
+    border: 1px solid rgba(255,255,255,0.06);
+    font-size: 13px;
+    transition: all 0.2s;
+  }
+
+  .lb-entry.current {
+    background: rgba(0,212,255,0.08);
+    border-color: rgba(0,212,255,0.25);
+    color: var(--neon-blue);
+  }
+
+  .lb-rank {
+    font-family: 'Orbitron', monospace;
+    font-size: 12px;
+    font-weight: 700;
+    width: 24px;
+    color: var(--text-dim);
+  }
+  .lb-rank.gold   { color: #ffd700; text-shadow: 0 0 10px rgba(255,215,0,0.5); }
+  .lb-rank.silver { color: #c0c0c0; }
+  .lb-rank.bronze { color: #cd7f32; }
+
+  .lb-name { flex: 1; }
+  .lb-score { font-family: 'Orbitron', monospace; font-weight: 700; }
+
+  /* ── MOBILE CONTROLS ────────────────────────────────── */
+  #mobileControls {
+    position: absolute;
+    bottom: 20px;
+    left: 0;
+    right: 0;
+    display: none;
+    justify-content: space-between;
+    padding: 0 20px;
+    pointer-events: none;
+    z-index: 20;
+  }
+
+  .dpad {
+    display: grid;
+    grid-template-columns: 40px 40px 40px;
+    grid-template-rows: 40px 40px 40px;
+    gap: 4px;
+    pointer-events: all;
+  }
+
+  .dpad-btn {
+    background: rgba(0,212,255,0.1);
+    border: 1px solid rgba(0,212,255,0.3);
+    border-radius: 10px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 16px;
+    cursor: pointer;
+    transition: all 0.1s;
+    -webkit-tap-highlight-color: transparent;
+    user-select: none;
+  }
+
+  .dpad-btn:active { background: rgba(0,212,255,0.3); transform: scale(0.9); }
+
+  .dpad-up    { grid-column: 2; grid-row: 1; }
+  .dpad-left  { grid-column: 1; grid-row: 2; }
+  .dpad-center{ grid-column: 2; grid-row: 2; background: rgba(180,79,255,0.1); border-color: rgba(180,79,255,0.3); }
+  .dpad-right { grid-column: 3; grid-row: 2; }
+  .dpad-down  { grid-column: 2; grid-row: 3; }
+
+  .action-btns {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    pointer-events: all;
+    justify-content: flex-end;
+  }
+
+  @media (max-width: 600px) {
+    #mobileControls { display: flex; }
+    #hud { padding: 8px 14px; }
+    .hud-value { font-size: 18px; }
+  }
+
+  /* ── NOTIFICATION ───────────────────────────────────── */
+  #notification {
+    position: absolute;
+    top: 70px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 30;
+    pointer-events: none;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    width: 300px;
+  }
+
+  .notif {
+    font-family: 'Orbitron', monospace;
+    font-size: 13px;
+    padding: 8px 20px;
+    border-radius: 30px;
+    text-align: center;
+    animation: notifIn 2.5s ease forwards;
+    white-space: nowrap;
+  }
+
+  .notif.good {
+    background: rgba(0,255,159,0.15);
+    border: 1px solid rgba(0,255,159,0.4);
+    color: var(--neon-green);
+    text-shadow: 0 0 10px rgba(0,255,159,0.5);
+  }
+
+  .notif.bad {
+    background: rgba(255,45,85,0.15);
+    border: 1px solid rgba(255,45,85,0.4);
+    color: var(--neon-red);
+    text-shadow: 0 0 10px rgba(255,45,85,0.5);
+  }
+
+  .notif.info {
+    background: rgba(0,212,255,0.1);
+    border: 1px solid rgba(0,212,255,0.3);
+    color: var(--neon-blue);
+  }
+
+  @keyframes notifIn {
+    0%   { opacity: 0; transform: translateY(-10px); }
+    10%  { opacity: 1; transform: translateY(0); }
+    70%  { opacity: 1; }
+    100% { opacity: 0; transform: translateY(-20px); }
+  }
+
+  /* Floating score particles */
+  .float-score {
+    position: absolute;
+    font-family: 'Orbitron', monospace;
+    font-size: 16px;
+    font-weight: 700;
+    pointer-events: none;
+    z-index: 25;
+    animation: floatUp 1.2s ease forwards;
+  }
+  @keyframes floatUp {
+    0%   { opacity: 1; transform: translateY(0) scale(1); }
+    100% { opacity: 0; transform: translateY(-60px) scale(1.3); }
+  }
+
+  /* Skin selector */
+  .skin-selector {
+    display: flex;
+    gap: 16px;
+    margin: 8px 0 20px;
+    justify-content: center;
+  }
+
+  .skin-opt {
+    width: 54px;
+    height: 54px;
+    border-radius: 12px;
+    border: 2px solid rgba(255,255,255,0.1);
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 28px;
+    transition: all 0.2s;
+    background: rgba(255,255,255,0.04);
+  }
+
+  .skin-opt.selected {
+    border-color: var(--neon-blue);
+    background: rgba(0,212,255,0.12);
+    box-shadow: 0 0 20px rgba(0,212,255,0.3);
+    transform: scale(1.1);
+  }
+
+  .skin-opt:hover { transform: scale(1.05); }
+</style>
+</head>
+<body>
+<div id="gameWrapper">
+  <canvas id="gameCanvas"></canvas>
+
+  <!-- HUD -->
+  <div id="hud">
+    <div class="hud-block">
+      <div class="hud-label">Score</div>
+      <div class="hud-value" id="scoreDisplay">0</div>
+    </div>
+    <div class="hud-block">
+      <div class="hud-label">Lives</div>
+      <div id="lives-display">
+        <span class="life-icon" id="life1">♥</span>
+        <span class="life-icon" id="life2">♥</span>
+        <span class="life-icon" id="life3">♥</span>
+      </div>
+    </div>
+    <div class="hud-block">
+      <div class="hud-label">Level</div>
+      <div class="hud-value purple" id="levelDisplay">1</div>
+    </div>
+    <div class="hud-block">
+      <div class="hud-label">Combo</div>
+      <div class="hud-value orange" id="comboHUD">×1</div>
+    </div>
+    <div class="hud-block" style="align-items:flex-end">
+      <div class="hud-label" style="text-align:right">Shield</div>
+      <div id="shieldBar"><div id="shieldFill"></div></div>
+    </div>
+  </div>
+
+  <!-- Combo display -->
+  <div id="comboDisplay"></div>
+
+  <!-- Floating notifications -->
+  <div id="notification"></div>
+
+  <!-- Quiz Overlay -->
+  <div id="quizOverlay" class="hidden">
+    <div id="quizPanel">
+      <div class="quiz-header">
+        <span class="quiz-badge">⚡ Quick Challenge</span>
+        <span id="quizTimer">10</span>
+      </div>
+      <div id="quizTimerBar"><div id="quizTimerFill"></div></div>
+      <div id="quizQuestion">Question goes here</div>
+      <div id="quizOptions"></div>
+    </div>
+  </div>
+
+  <!-- Space Fact Overlay -->
+  <div id="factOverlay" class="hidden">
+    <div id="factPanel">
+      <span class="fact-icon" id="factIcon">🌌</span>
+      <div class="fact-label">Space Fact</div>
+      <div id="factText">Loading fact...</div>
+      <div id="factLevel">LEVEL 2</div>
+      <div style="color:var(--text-dim);font-size:12px;margin-bottom:20px">Next level unlocked!</div>
+      <button class="btn btn-primary" onclick="Game.closeFact()">LAUNCH ›</button>
+    </div>
+  </div>
+
+  <!-- TITLE SCREEN -->
+  <div class="screen" id="titleScreen">
+    <div class="logo-container">
+      <div class="logo-brand">Astroboat presents</div>
+      <div class="logo-title">ASTRO<br>NAVIGATOR</div>
+      <div class="subtitle">Dodge · Collect · Conquer</div>
+    </div>
+    <div class="divider"></div>
+
+    <div class="skin-selector" id="skinSelector">
+      <div class="skin-opt selected" data-skin="0" onclick="Game.selectSkin(0)">🚀</div>
+      <div class="skin-opt" data-skin="1" onclick="Game.selectSkin(1)">🛸</div>
+      <div class="skin-opt" data-skin="2" onclick="Game.selectSkin(2)">⚡</div>
+      <div class="skin-opt" data-skin="3" onclick="Game.selectSkin(3)">🌟</div>
+    </div>
+
+    <div class="controls-grid">
+      <div class="ctrl-item"><span>⌨️</span><span>Arrow Keys / WASD</span></div>
+      <div class="ctrl-item"><span>👆</span><span>Swipe on mobile</span></div>
+      <div class="ctrl-item"><span>🌠</span><span>Dodge asteroids</span></div>
+      <div class="ctrl-item"><span>🧠</span><span>Answer MCQs for power-ups</span></div>
+    </div>
+
+    <button class="btn btn-primary" onclick="Game.start()">LAUNCH MISSION</button>
+
+    <div id="topScoreDisplay" style="margin-top:16px;font-family:'Orbitron',monospace;font-size:11px;color:var(--text-dim);letter-spacing:2px;text-align:center">
+      BEST SCORE: <span id="bestScoreVal" style="color:var(--neon-blue)">0</span>
+    </div>
+  </div>
+
+  <!-- GAME OVER SCREEN -->
+  <div class="screen hidden" id="gameOverScreen">
+    <div class="logo-brand" style="color:var(--neon-red);text-shadow:0 0 20px rgba(255,45,85,0.5)">MISSION FAILED</div>
+    <div id="finalScore">0</div>
+    <div class="score-breakdown">
+      <div class="score-item">
+        <div class="score-item-val green" id="goLevel">—</div>
+        <div class="score-item-lbl">Level</div>
+      </div>
+      <div class="score-item">
+        <div class="score-item-val purple" id="goCombo">—</div>
+        <div class="score-item-lbl">Max Combo</div>
+      </div>
+      <div class="score-item">
+        <div class="score-item-val orange" id="goCorrect">—</div>
+        <div class="score-item-lbl">Correct Answers</div>
+      </div>
+    </div>
+
+    <div id="leaderboard">
+      <div class="lb-title">🏆 Leaderboard</div>
+      <div id="lbEntries"></div>
+    </div>
+
+    <button class="btn btn-primary" onclick="Game.restart()">TRY AGAIN</button>
+    <button class="btn btn-secondary" onclick="Game.goTitle()">MAIN MENU</button>
+  </div>
+
+  <!-- Mobile D-Pad -->
+  <div id="mobileControls">
+    <div class="dpad">
+      <div class="dpad-btn dpad-up"    ontouchstart="Game.mobileKey('up',true)"    ontouchend="Game.mobileKey('up',false)">↑</div>
+      <div class="dpad-btn dpad-left"  ontouchstart="Game.mobileKey('left',true)"  ontouchend="Game.mobileKey('left',false)">←</div>
+      <div class="dpad-btn dpad-center">✦</div>
+      <div class="dpad-btn dpad-right" ontouchstart="Game.mobileKey('right',true)" ontouchend="Game.mobileKey('right',false)">→</div>
+      <div class="dpad-btn dpad-down"  ontouchstart="Game.mobileKey('down',true)"  ontouchend="Game.mobileKey('down',false)">↓</div>
+    </div>
+    <div class="action-btns">
+    </div>
+  </div>
+</div>
+
+<script>
+/* ═══════════════════════════════════════════════════════════
+   ASTRO NAVIGATOR — Full Game Engine
+   Astroboat · Space Arcade + Quiz Challenge
+═══════════════════════════════════════════════════════════ */
+
+/* ── DATA ─────────────────────────────────────────────── */
+const QUIZ_QUESTIONS = [
+  { q: "Which planet has the most moons?", opts: ["Jupiter","Saturn","Uranus","Neptune"], a: 1, reward: "shield" },
+  { q: "What is the closest star to Earth?", opts: ["Sirius","Betelgeuse","Proxima Centauri","Vega"], a: 2, reward: "speed" },
+  { q: "Which planet has rings visible from Earth?", opts: ["Jupiter","Saturn","Neptune","Uranus"], a: 1, reward: "shield" },
+  { q: "What is the largest planet in our solar system?", opts: ["Saturn","Neptune","Uranus","Jupiter"], a: 3, reward: "score" },
+  { q: "How long does light from the Sun take to reach Earth?", opts: ["8 seconds","8 minutes","8 hours","8 days"], a: 1, reward: "score" },
+  { q: "What is the name of our galaxy?", opts: ["Andromeda","Triangulum","Milky Way","Whirlpool"], a: 2, reward: "shield" },
+  { q: "Which planet is known as the Red Planet?", opts: ["Venus","Mars","Mercury","Saturn"], a: 1, reward: "score" },
+  { q: "What causes a solar eclipse?", opts: ["Earth passes between Moon and Sun","Moon passes between Earth and Sun","Sun passes behind Earth","Jupiter's gravity bends light"], a: 1, reward: "speed" },
+  { q: "What is the hottest planet in our solar system?", opts: ["Mercury","Venus","Mars","Earth"], a: 1, reward: "shield" },
+  { q: "Which space telescope was launched in 1990?", opts: ["James Webb","Kepler","Hubble","Spitzer"], a: 2, reward: "score" },
+  { q: "How many Earth days in a Mercury year?", opts: ["18","42","88","120"], a: 2, reward: "score" },
+  { q: "What is a light-year?", opts: ["Time it takes light to orbit Earth","Distance light travels in one year","Distance from Earth to Sun","Speed of light per second"], a: 1, reward: "shield" },
+  { q: "Which is the smallest planet in our solar system?", opts: ["Mars","Mercury","Pluto","Venus"], a: 1, reward: "speed" },
+  { q: "What is the Great Red Spot on Jupiter?", opts: ["A volcano","An ocean","A giant storm","A crater"], a: 2, reward: "score" },
+  { q: "What type of star is our Sun?", opts: ["Red Giant","White Dwarf","Neutron Star","Yellow Dwarf"], a: 3, reward: "shield" },
+  { q: "Approximately how old is the universe?", opts: ["4.6 billion years","13.8 billion years","20 billion years","1 billion years"], a: 1, reward: "score" },
+  { q: "What is a black hole's point of no return called?", opts: ["Singularity","Event Horizon","Photon Sphere","Ergosphere"], a: 1, reward: "shield" },
+  { q: "Which moon of Saturn has a thick atmosphere?", opts: ["Enceladus","Rhea","Titan","Mimas"], a: 2, reward: "score" },
+  { q: "What is the Oort Cloud?", opts: ["A nebula near Orion","Ring of comets around the solar system","Saturn's outer rings","Dust belt near Mars"], a: 1, reward: "speed" },
+  { q: "Who was the first human to walk on the Moon?", opts: ["Buzz Aldrin","Yuri Gagarin","Neil Armstrong","Alan Shepard"], a: 2, reward: "score" },
+];
+
+const SPACE_FACTS = [
+  { icon: "☀️", text: "The Sun accounts for 99.86% of the total mass of our entire Solar System." },
+  { icon: "🪐", text: "One day on Venus is longer than one year on Venus — it rotates so slowly!" },
+  { icon: "⭐", text: "Neutron stars are so dense that a teaspoon of their material weighs about a billion tons." },
+  { icon: "🌑", text: "The Moon is drifting away from Earth at roughly 3.8 cm per year." },
+  { icon: "🌌", text: "The Milky Way contains an estimated 100–400 billion stars." },
+  { icon: "🕳️", text: "At the center of our Milky Way lies a supermassive black hole called Sagittarius A*." },
+  { icon: "🔭", text: "The James Webb Space Telescope can see light from galaxies over 13 billion light-years away." },
+  { icon: "💫", text: "There are more stars in the universe than grains of sand on all of Earth's beaches." },
+  { icon: "🚀", text: "It would take about 70,000 years to reach the nearest star system at current spacecraft speeds." },
+  { icon: "🌠", text: "About 4.5 billion years ago, a Mars-sized body collided with Earth, forming the Moon." },
+];
+
+const SKINS = ["🚀","🛸","⚡","🌟"];
+
+/* ── AUDIO (Web Audio API) ────────────────────────────── */
+const Audio = {
+  ctx: null,
+  init() {
+    try { this.ctx = new (window.AudioContext || window.webkitAudioContext)(); } catch(e) {}
+  },
+  play(type) {
+    if (!this.ctx) return;
+    const o = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    o.connect(g); g.connect(this.ctx.destination);
+    const t = this.ctx.currentTime;
+    switch(type) {
+      case 'collect':
+        o.frequency.setValueAtTime(440,t); o.frequency.exponentialRampToValueAtTime(880,t+0.15);
+        g.gain.setValueAtTime(0.15,t); g.gain.exponentialRampToValueAtTime(0.001,t+0.2);
+        o.start(t); o.stop(t+0.2); break;
+      case 'hit':
+        o.type='sawtooth';
+        o.frequency.setValueAtTime(220,t); o.frequency.exponentialRampToValueAtTime(55,t+0.3);
+        g.gain.setValueAtTime(0.3,t); g.gain.exponentialRampToValueAtTime(0.001,t+0.3);
+        o.start(t); o.stop(t+0.3); break;
+      case 'correct':
+        o.frequency.setValueAtTime(523,t); o.frequency.setValueAtTime(659,t+0.1); o.frequency.setValueAtTime(784,t+0.2);
+        g.gain.setValueAtTime(0.15,t); g.gain.exponentialRampToValueAtTime(0.001,t+0.4);
+        o.start(t); o.stop(t+0.4); break;
+      case 'wrong':
+        o.type='square';
+        o.frequency.setValueAtTime(200,t); o.frequency.exponentialRampToValueAtTime(80,t+0.2);
+        g.gain.setValueAtTime(0.2,t); g.gain.exponentialRampToValueAtTime(0.001,t+0.3);
+        o.start(t); o.stop(t+0.3); break;
+      case 'levelup':
+        [523,659,784,1047].forEach((f,i) => {
+          const oo=this.ctx.createOscillator(), gg=this.ctx.createGain();
+          oo.connect(gg); gg.connect(this.ctx.destination);
+          oo.frequency.value=f; gg.gain.setValueAtTime(0.1,t+i*0.08);
+          gg.gain.exponentialRampToValueAtTime(0.001,t+i*0.08+0.2);
+          oo.start(t+i*0.08); oo.stop(t+i*0.08+0.3);
+        }); break;
+    }
+  }
+};
+
+/* ── PARTICLE SYSTEM ──────────────────────────────────── */
+const Particles = {
+  list: [],
+  add(x, y, color, count=6, spread=3, life=40) {
+    for (let i = 0; i < count; i++) {
+      this.list.push({
+        x, y,
+        vx: (Math.random()-0.5)*spread,
+        vy: (Math.random()-0.5)*spread - 1,
+        life, maxLife: life,
+        color, size: Math.random()*3+1
+      });
+    }
+  },
+  update() {
+    this.list = this.list.filter(p => p.life > 0);
+    this.list.forEach(p => {
+      p.x += p.vx; p.y += p.vy;
+      p.vy += 0.05;
+      p.life--;
+    });
+  },
+  draw(ctx) {
+    this.list.forEach(p => {
+      ctx.save();
+      ctx.globalAlpha = p.life / p.maxLife;
+      ctx.fillStyle = p.color;
+      ctx.shadowBlur = 6;
+      ctx.shadowColor = p.color;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.size, 0, Math.PI*2);
+      ctx.fill();
+      ctx.restore();
+    });
+  }
+};
+
+/* ── STARS BACKGROUND ─────────────────────────────────── */
+const StarField = {
+  stars: [],
+  init(W, H) {
+    this.stars = [];
+    for (let i = 0; i < 180; i++) {
+      this.stars.push({
+        x: Math.random()*W, y: Math.random()*H,
+        r: Math.random()*1.5+0.2,
+        speed: Math.random()*0.5+0.1,
+        alpha: Math.random()*0.7+0.3,
+        twinkle: Math.random()*Math.PI*2
+      });
+    }
+  },
+  update(speed) {
+    this.stars.forEach(s => {
+      s.y += s.speed * speed;
+      s.twinkle += 0.03;
+      if (s.y > Game.H) s.y = 0;
+    });
+  },
+  draw(ctx, W) {
+    this.stars.forEach(s => {
+      const alpha = s.alpha * (0.7 + 0.3*Math.sin(s.twinkle));
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = '#fff';
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, s.r, 0, Math.PI*2);
+      ctx.fill();
+      ctx.restore();
+    });
+  }
+};
+
+/* ── GAME ENGINE ──────────────────────────────────────── */
+const Game = {
+  canvas: null,
+  ctx: null,
+  W: 0, H: 0,
+  running: false,
+  paused: false,
+  raf: null,
+
+  // Player
+  player: null,
+  selectedSkin: 0,
+
+  // Game state
+  score: 0,
+  lives: 3,
+  level: 1,
+  combo: 1,
+  maxCombo: 1,
+  correctAnswers: 0,
+  shield: 0,          // 0–100
+  shieldActive: false,
+  invincible: false,
+  speedBoost: false,
+
+  // Objects
+  asteroids: [],
+  collectibles: [],
+  powerups: [],
+  nebulas: [],
+
+  // Timing
+  tick: 0,
+  asteroidTimer: 0,
+  collectTimer: 0,
+  quizTimer: 0,
+  quizInterval: 600,  // ticks between quizzes
+  levelThresholds: [0, 300, 800, 1800, 3500, 6000, 10000, 16000, 25000],
+
+  // Input
+  keys: {},
+  touch: { startX:0, startY:0, active:false },
+
+  init() {
+    this.canvas = document.getElementById('gameCanvas');
+    this.ctx = this.canvas.getContext('2d');
+    this.resize();
+    window.addEventListener('resize', () => this.resize());
+    this.setupInput();
+    Audio.init();
+    this.loadBest();
+    StarField.init(this.W, this.H);
+  },
+
+  resize() {
+    this.W = this.canvas.width  = window.innerWidth;
+    this.H = this.canvas.height = window.innerHeight;
+    StarField.init(this.W, this.H);
+  },
+
+  loadBest() {
+    const best = localStorage.getItem('astronavBest') || 0;
+    document.getElementById('bestScoreVal').textContent = best;
+  },
+
+  selectSkin(id) {
+    this.selectedSkin = id;
+    document.querySelectorAll('.skin-opt').forEach(el => {
+      el.classList.toggle('selected', +el.dataset.skin === id);
+    });
+  },
+
+  start() {
+    document.getElementById('titleScreen').classList.add('hidden');
+    document.getElementById('gameOverScreen').classList.add('hidden');
+    this.resetState();
+    this.running = true;
+    this.loop();
+  },
+
+  restart() {
+    document.getElementById('gameOverScreen').classList.add('hidden');
+    this.start();
+  },
+
+  goTitle() {
+    document.getElementById('gameOverScreen').classList.add('hidden');
+    document.getElementById('titleScreen').classList.remove('hidden');
+    this.running = false;
+    cancelAnimationFrame(this.raf);
+    this.loadBest();
+  },
+
+  resetState() {
+    this.score = 0;
+    this.lives = 3;
+    this.level = 1;
+    this.combo = 1;
+    this.maxCombo = 1;
+    this.correctAnswers = 0;
+    this.shield = 0;
+    this.shieldActive = false;
+    this.invincible = false;
+    this.speedBoost = false;
+    this.tick = 0;
+    this.asteroidTimer = 0;
+    this.collectTimer = 0;
+    this.quizTimer = 0;
+    this.quizInterval = 600;
+    this.asteroids = [];
+    this.collectibles = [];
+    this.powerups = [];
+    this.nebulas = [];
+    Particles.list = [];
+
+    this.player = {
+      x: this.W/2, y: this.H * 0.75,
+      w: 40, h: 40,
+      speed: 4.5,
+      skin: SKINS[this.selectedSkin],
+      trail: []
+    };
+
+    this.updateHUD();
+    this.updateLives();
+    this.spawnNebulas();
+  },
+
+  spawnNebulas() {
+    this.nebulas = [];
+    for (let i = 0; i < 3; i++) {
+      this.nebulas.push({
+        x: Math.random()*this.W,
+        y: Math.random()*this.H,
+        r: Math.random()*120+80,
+        color: Math.random() > 0.5 ? 'rgba(0,100,255,0.04)' : 'rgba(120,0,255,0.04)',
+        speed: 0.15
+      });
+    }
+  },
+
+  /* ── MAIN LOOP ─────────────────────────────────────── */
+  loop() {
+    if (!this.running) return;
+    this.raf = requestAnimationFrame(() => this.loop());
+    if (this.paused) return;
+    this.tick++;
+    this.update();
+    this.render();
+  },
+
+  update() {
+    const p = this.player;
+    const spd = p.speed * (this.speedBoost ? 1.6 : 1);
+
+    // Movement
+    if (this.keys['ArrowLeft']  || this.keys['a'] || this.keys['left'])  p.x -= spd;
+    if (this.keys['ArrowRight'] || this.keys['d'] || this.keys['right']) p.x += spd;
+    if (this.keys['ArrowUp']    || this.keys['w'] || this.keys['up'])    p.y -= spd;
+    if (this.keys['ArrowDown']  || this.keys['s'] || this.keys['down'])  p.y += spd;
+
+    p.x = Math.max(p.w/2, Math.min(this.W - p.w/2, p.x));
+    p.y = Math.max(60 + p.h/2, Math.min(this.H - 90, p.y));
+
+    // Trail
+    p.trail.unshift({ x: p.x, y: p.y });
+    if (p.trail.length > 12) p.trail.pop();
+
+    // Stars
+    const lvlSpeed = 1 + (this.level-1)*0.2;
+    StarField.update(lvlSpeed);
+
+    // Nebulas
+    this.nebulas.forEach(n => { n.y += n.speed * lvlSpeed; if(n.y - n.r > this.H) n.y = -n.r; });
+
+    // Spawn logic
+    const asteroidRate = Math.max(20, 60 - this.level*4);
+    if (++this.asteroidTimer >= asteroidRate) {
+      this.spawnAsteroid();
+      this.asteroidTimer = 0;
+    }
+
+    if (++this.collectTimer >= 90) {
+      this.spawnCollectible();
+      this.collectTimer = 0;
+    }
+
+    // Move asteroids
+    const aSpeed = 1.5 + this.level*0.3;
+    this.asteroids.forEach(a => {
+      a.x += a.vx;
+      a.y += a.vy * aSpeed;
+      a.rot += a.rotSpeed;
+      if (a.y > this.H + 60) a.dead = true;
+    });
+
+    // Move collectibles
+    this.collectibles.forEach(c => {
+      c.y += 1.2 + this.level*0.15;
+      c.bob += 0.05;
+      if (c.y > this.H + 40) c.dead = true;
+    });
+
+    // Move powerups
+    this.powerups.forEach(pw => {
+      pw.y += 1;
+      pw.bob += 0.04;
+      pw.rot += 0.03;
+      if (pw.y > this.H + 40) pw.dead = true;
+    });
+
+    // Collision: player vs asteroids
+    if (!this.invincible) {
+      this.asteroids.forEach(a => {
+        if (a.dead) return;
+        const dx = p.x - a.x, dy = p.y - a.y;
+        if (Math.hypot(dx,dy) < p.w*0.45 + a.r) {
+          if (this.shield >= 30) {
+            this.shield = Math.max(0, this.shield - 30);
+            this.updateShieldBar();
+            a.dead = true;
+            Particles.add(a.x, a.y, '#00d4ff', 10, 4, 35);
+            this.showNotif("SHIELD ABSORBED!", "info");
+          } else {
+            this.loseLife();
+            a.dead = true;
+            Particles.add(p.x, p.y, '#ff2d55', 16, 5, 50);
+            Audio.play('hit');
+          }
+        }
+      });
+    }
+
+    // Collision: player vs collectibles
+    this.collectibles.forEach(c => {
+      if (c.dead) return;
+      const dx = p.x - c.x, dy = p.y - c.y;
+      if (Math.hypot(dx,dy) < p.w*0.5 + 16) {
+        c.dead = true;
+        this.collectObject(c);
+      }
+    });
+
+    // Collision: player vs powerups
+    this.powerups.forEach(pw => {
+      if (pw.dead) return;
+      const dx = p.x - pw.x, dy = p.y - pw.y;
+      if (Math.hypot(dx,dy) < p.w*0.5 + 18) {
+        pw.dead = true;
+        this.applyPowerup(pw.type, pw.x, pw.y);
+      }
+    });
+
+    // Cleanup
+    this.asteroids    = this.asteroids.filter(a => !a.dead);
+    this.collectibles = this.collectibles.filter(c => !c.dead);
+    this.powerups     = this.powerups.filter(pw => !pw.dead);
+
+    // Quiz timer
+    if (++this.quizTimer >= this.quizInterval) {
+      this.quizTimer = 0;
+      this.triggerQuiz();
+    }
+
+    // Level up
+    this.checkLevel();
+
+    // Particles
+    Particles.update();
+
+    // Random bonus events (rare)
+    if (this.tick % 300 === 0 && Math.random() < 0.3) this.randomBonusEvent();
+
+    // Score increment from survival
+    if (this.tick % 30 === 0) {
+      this.addScore(this.level, false);
+    }
+  },
+
+  spawnAsteroid() {
+    const types = [
+      { emoji: '☄️', r: 18, color: '#aaa' },
+      { emoji: '🪨', r: 16, color: '#998866' },
+      { emoji: '⭐', r: 14, color: '#ffd700', safe: true }, // safe star to collect
+    ];
+    const t = Math.random() < 0.12 ? types[2] : (Math.random() < 0.5 ? types[0] : types[1]);
+
+    // Occasionally spawn black hole
+    if (Math.random() < 0.04 * Math.min(this.level, 5)) {
+      this.asteroids.push({
+        x: Math.random()*(this.W-60)+30,
+        y: -50,
+        vx: (Math.random()-0.5)*1.5,
+        vy: 1,
+        r: 26,
+        rot: 0, rotSpeed: 0.02,
+        emoji: '🕳️', color: '#220044',
+        isBlackHole: true, dead: false
+      });
+      return;
+    }
+
+    this.asteroids.push({
+      x: Math.random()*(this.W-80)+40,
+      y: -40,
+      vx: (Math.random()-0.5)*(this.level*0.5),
+      vy: 1,
+      r: t.r,
+      rot: 0, rotSpeed: (Math.random()-0.5)*0.08,
+      emoji: t.emoji, color: t.color,
+      safe: t.safe || false, dead: false
+    });
+  },
+
+  spawnCollectible() {
+    const items = [
+      { emoji: '🔵', label: 'Energy', color: '#00d4ff',  pts: 50 },
+      { emoji: '💎', label: 'Crystal', color: '#b44fff', pts: 100 },
+      { emoji: '🌕', label: 'Moon',   color: '#ffeebb', pts: 75  },
+      { emoji: '🪐', label: 'Planet', color: '#ffaa44', pts: 150 },
+      { emoji: '🌟', label: 'Star',   color: '#ffd700', pts: 200 },
+    ];
+    const it = items[Math.floor(Math.random()*items.length)];
+    this.collectibles.push({
+      x: Math.random()*(this.W-80)+40,
+      y: -30, bob: Math.random()*Math.PI*2,
+      ...it, dead: false
+    });
+  },
+
+  spawnPowerup(x, y, type) {
+    const types = {
+      shield: { emoji: '🛡️', color: '#00d4ff' },
+      speed:  { emoji: '⚡', color: '#ffd700' },
+      score:  { emoji: '💥', color: '#ff7a00' },
+    };
+    const t = types[type] || types.shield;
+    this.powerups.push({ x: x || Math.random()*(this.W-100)+50, y: y || -30, bob:0, rot:0, type, ...t, dead:false });
+  },
+
+  collectObject(c) {
+    this.combo = Math.min(this.combo + 0.5, 8);
+    this.maxCombo = Math.max(this.maxCombo, Math.floor(this.combo));
+    const pts = Math.round(c.pts * this.combo * this.level);
+    this.addScore(pts, true, c.x, c.y);
+    Particles.add(c.x, c.y, c.color, 8, 3, 30);
+    Audio.play('collect');
+    this.updateComboDisplay();
+    document.getElementById('comboHUD').textContent = `×${Math.floor(this.combo)}`;
+  },
+
+  applyPowerup(type, x, y) {
+    switch(type) {
+      case 'shield':
+        this.shield = Math.min(100, this.shield + 40);
+        this.updateShieldBar();
+        this.showNotif("🛡️ SHIELD +40", "good");
+        Particles.add(x, y, '#00d4ff', 12, 4, 40); break;
+      case 'speed':
+        this.speedBoost = true;
+        setTimeout(() => { this.speedBoost = false; }, 5000);
+        this.showNotif("⚡ SPEED BOOST!", "good");
+        Particles.add(x, y, '#ffd700', 12, 4, 40); break;
+      case 'score':
+        const bonus = 500 * this.level;
+        this.addScore(bonus, true, x, y);
+        this.showNotif(`💥 BONUS +${bonus}`, "good");
+        Particles.add(x, y, '#ff7a00', 14, 5, 45); break;
+    }
+    Audio.play('correct');
+  },
+
+  addScore(pts, floaty=false, x, y) {
+    this.score += pts;
+    document.getElementById('scoreDisplay').textContent = this.score;
+    if (floaty && x !== undefined) {
+      this.spawnFloatScore(`+${pts}`, x, y);
+    }
+  },
+
+  spawnFloatScore(text, x, y) {
+    const el = document.createElement('div');
+    el.className = 'float-score';
+    el.textContent = text;
+    el.style.left = x + 'px';
+    el.style.top  = y + 'px';
+    el.style.color = '#ffd700';
+    el.style.textShadow = '0 0 10px rgba(255,215,0,0.8)';
+    document.getElementById('gameWrapper').appendChild(el);
+    setTimeout(() => el.remove(), 1300);
+  },
+
+  loseLife() {
+    if (this.invincible) return;
+    this.lives--;
+    this.combo = 1;
+    document.getElementById('comboHUD').textContent = '×1';
+    this.updateLives();
+    this.invincible = true;
+    setTimeout(() => { this.invincible = false; }, 2000);
+    if (this.lives <= 0) {
+      this.gameOver();
+    }
+  },
+
+  updateLives() {
+    [1,2,3].forEach(i => {
+      const el = document.getElementById('life'+i);
+      el.classList.toggle('lost', i > this.lives);
+    });
+  },
+
+  updateHUD() {
+    document.getElementById('scoreDisplay').textContent = this.score;
+    document.getElementById('levelDisplay').textContent = this.level;
+    document.getElementById('comboHUD').textContent = `×${Math.floor(this.combo)}`;
+  },
+
+  updateShieldBar() {
+    document.getElementById('shieldFill').style.width = this.shield + '%';
+  },
+
+  checkLevel() {
+    const thresh = this.levelThresholds;
+    for (let i = thresh.length-1; i >= 1; i--) {
+      if (this.score >= thresh[i] && this.level < i) {
+        this.level = i;
+        this.levelUp(i);
+        break;
+      }
+    }
+  },
+
+  levelUp(newLevel) {
+    this.quizInterval = Math.max(300, 600 - newLevel*30);
+    Audio.play('levelup');
+    this.paused = true;
+    const fact = SPACE_FACTS[(newLevel-2) % SPACE_FACTS.length];
+    document.getElementById('factIcon').textContent = fact.icon;
+    document.getElementById('factText').textContent = fact.text;
+    document.getElementById('factLevel').textContent = `LEVEL ${newLevel}`;
+    document.getElementById('levelDisplay').textContent = newLevel;
+    document.getElementById('factOverlay').classList.remove('hidden');
+  },
+
+  closeFact() {
+    document.getElementById('factOverlay').classList.add('hidden');
+    this.paused = false;
+  },
+
+  /* ── QUIZ ─────────────────────────────────────────── */
+  triggerQuiz() {
+    this.paused = true;
+    const q = QUIZ_QUESTIONS[Math.floor(Math.random()*QUIZ_QUESTIONS.length)];
+    this.currentQuiz = q;
+    document.getElementById('quizQuestion').textContent = q.q;
+    const optContainer = document.getElementById('quizOptions');
+    optContainer.innerHTML = '';
+    q.opts.forEach((opt, i) => {
+      const btn = document.createElement('button');
+      btn.className = 'quiz-opt';
+      btn.textContent = opt;
+      btn.onclick = () => this.answerQuiz(i, btn);
+      optContainer.appendChild(btn);
+    });
+    document.getElementById('quizOverlay').classList.remove('hidden');
+    this.startQuizTimer(q);
+  },
+
+  startQuizTimer(q) {
+    let timeLeft = 10;
+    document.getElementById('quizTimer').textContent = timeLeft;
+    document.getElementById('quizTimerFill').style.width = '100%';
+    clearInterval(this._quizInterval);
+    this._quizInterval = setInterval(() => {
+      timeLeft--;
+      document.getElementById('quizTimer').textContent = timeLeft;
+      document.getElementById('quizTimerFill').style.width = (timeLeft*10)+'%';
+      if (timeLeft <= 0) {
+        clearInterval(this._quizInterval);
+        this.closeQuiz(false, q);
+      }
+    }, 1000);
+  },
+
+  answerQuiz(idx, btn) {
+    clearInterval(this._quizInterval);
+    const q = this.currentQuiz;
+    const correct = idx === q.a;
+    const allBtns = document.querySelectorAll('.quiz-opt');
+    allBtns.forEach((b, i) => {
+      b.onclick = null;
+      if (i === q.a) b.classList.add('correct');
+      if (i === idx && !correct) b.classList.add('wrong');
+    });
+    if (correct) {
+      Audio.play('correct');
+      this.correctAnswers++;
+    } else {
+      Audio.play('wrong');
+    }
+    setTimeout(() => this.closeQuiz(correct, q), 800);
+  },
+
+  closeQuiz(correct, q) {
+    document.getElementById('quizOverlay').classList.add('hidden');
+    this.paused = false;
+    if (correct) {
+      this.spawnPowerup(null, null, q.reward);
+      this.combo = Math.min(this.combo+1, 8);
+      this.maxCombo = Math.max(this.maxCombo, Math.floor(this.combo));
+      document.getElementById('comboHUD').textContent = `×${Math.floor(this.combo)}`;
+      this.showNotif("✅ CORRECT! Power-up incoming!", "good");
+      this.updateComboDisplay();
+    } else {
+      this.combo = Math.max(1, this.combo - 1);
+      document.getElementById('comboHUD').textContent = `×${Math.floor(this.combo)}`;
+      this.showNotif("❌ Wrong answer — combo dropped", "bad");
+    }
+  },
+
+  updateComboDisplay() {
+    if (this.combo >= 3) {
+      const el = document.getElementById('comboDisplay');
+      el.textContent = `×${Math.floor(this.combo)} COMBO!`;
+      el.style.opacity = 1;
+      clearTimeout(this._comboTO);
+      this._comboTO = setTimeout(() => { el.style.opacity = 0; }, 1200);
+    }
+  },
+
+  randomBonusEvent() {
+    const events = [
+      () => { this.spawnPowerup(); this.showNotif("🎁 BONUS DROP!", "info"); },
+      () => { this.addScore(this.level*100, true, this.W/2, this.H/2); this.showNotif("💫 COSMIC BONUS!", "good"); },
+    ];
+    events[Math.floor(Math.random()*events.length)]();
+  },
+
+  showNotif(msg, type) {
+    const el = document.createElement('div');
+    el.className = `notif ${type}`;
+    el.textContent = msg;
+    document.getElementById('notification').appendChild(el);
+    setTimeout(() => el.remove(), 2600);
+  },
+
+  /* ── GAME OVER ────────────────────────────────────── */
+  gameOver() {
+    this.running = false;
+    clearInterval(this._quizInterval);
+    document.getElementById('quizOverlay').classList.add('hidden');
+    document.getElementById('factOverlay').classList.add('hidden');
+
+    // Save to leaderboard
+    const lb = this.getLeaderboard();
+    lb.push({ score: this.score, date: new Date().toLocaleDateString() });
+    lb.sort((a,b) => b.score - a.score);
+    const topLB = lb.slice(0,5);
+    localStorage.setItem('astronavLB', JSON.stringify(topLB));
+
+    const best = Math.max(this.score, parseInt(localStorage.getItem('astronavBest') || 0));
+    localStorage.setItem('astronavBest', best);
+
+    // Update UI
+    document.getElementById('finalScore').textContent = this.score;
+    document.getElementById('goLevel').textContent = this.level;
+    document.getElementById('goCombo').textContent = `×${this.maxCombo}`;
+    document.getElementById('goCorrect').textContent = this.correctAnswers;
+
+    this.renderLeaderboard(topLB);
+    document.getElementById('gameOverScreen').classList.remove('hidden');
+  },
+
+  getLeaderboard() {
+    try { return JSON.parse(localStorage.getItem('astronavLB') || '[]'); }
+    catch(e) { return []; }
+  },
+
+  renderLeaderboard(lb) {
+    const ranks = ['gold','silver','bronze'];
+    const rankEmoji = ['🥇','🥈','🥉','④','⑤'];
+    const el = document.getElementById('lbEntries');
+    el.innerHTML = '';
+    if (!lb.length) { el.innerHTML = '<div style="color:var(--text-dim);text-align:center;font-size:12px;padding:10px">No entries yet. Be the first!</div>'; return; }
+    lb.forEach((entry, i) => {
+      const div = document.createElement('div');
+      div.className = 'lb-entry' + (i===0 && entry.score===this.score ? ' current' : '');
+      div.innerHTML = `
+        <span class="lb-rank ${ranks[i]||''}">${rankEmoji[i]||i+1}</span>
+        <span class="lb-name">Score</span>
+        <span class="lb-score" style="color:var(--neon-blue)">${entry.score.toLocaleString()}</span>
+        <span style="font-size:11px;color:var(--text-dim)">${entry.date}</span>
+      `;
+      el.appendChild(div);
+    });
+  },
+
+  /* ── INPUT ────────────────────────────────────────── */
+  setupInput() {
+    window.addEventListener('keydown', e => {
+      this.keys[e.key] = true;
+      // Prevent scroll
+      if (['ArrowUp','ArrowDown','ArrowLeft','ArrowRight',' '].includes(e.key)) e.preventDefault();
+    });
+    window.addEventListener('keyup', e => { this.keys[e.key] = false; });
+
+    // Touch swipe
+    this.canvas.addEventListener('touchstart', e => {
+      const t = e.touches[0];
+      this.touch.startX = t.clientX;
+      this.touch.startY = t.clientY;
+      this.touch.active = true;
+    }, { passive: true });
+
+    this.canvas.addEventListener('touchmove', e => {
+      if (!this.touch.active) return;
+      const t = e.touches[0];
+      const dx = t.clientX - this.touch.startX;
+      const dy = t.clientY - this.touch.startY;
+      const thresh = 8;
+      this.keys['left'] = dx < -thresh;
+      this.keys['right'] = dx > thresh;
+      this.keys['up'] = dy < -thresh;
+      this.keys['down'] = dy > thresh;
+    }, { passive: true });
+
+    this.canvas.addEventListener('touchend', () => {
+      this.touch.active = false;
+      this.keys['left'] = this.keys['right'] = this.keys['up'] = this.keys['down'] = false;
+    }, { passive: true });
+  },
+
+  mobileKey(dir, down) {
+    this.keys[dir] = down;
+  },
+
+  /* ── RENDER ───────────────────────────────────────── */
+  render() {
+    const ctx = this.ctx;
+    const W = this.W, H = this.H;
+
+    // Background
+    ctx.fillStyle = '#03050f';
+    ctx.fillRect(0, 0, W, H);
+
+    // Nebulas
+    this.nebulas.forEach(n => {
+      const grad = ctx.createRadialGradient(n.x, n.y, 0, n.x, n.y, n.r);
+      grad.addColorStop(0, n.color);
+      grad.addColorStop(1, 'transparent');
+      ctx.fillStyle = grad;
+      ctx.beginPath(); ctx.arc(n.x, n.y, n.r, 0, Math.PI*2); ctx.fill();
+    });
+
+    // Stars
+    StarField.draw(ctx, W);
+
+    // Particles
+    Particles.draw(ctx);
+
+    // Collectibles
+    this.collectibles.forEach(c => {
+      const bob = Math.sin(c.bob) * 4;
+      ctx.save();
+      ctx.shadowBlur = 20;
+      ctx.shadowColor = c.color;
+      ctx.font = '28px serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(c.emoji, c.x, c.y + bob);
+      ctx.restore();
+
+      // Glow ring
+      ctx.save();
+      ctx.globalAlpha = 0.3 + 0.2*Math.sin(c.bob);
+      ctx.strokeStyle = c.color;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(c.x, c.y + bob, 20, 0, Math.PI*2);
+      ctx.stroke();
+      ctx.restore();
+    });
+
+    // Powerups
+    this.powerups.forEach(pw => {
+      const bob = Math.sin(pw.bob) * 5;
+      ctx.save();
+      ctx.shadowBlur = 25;
+      ctx.shadowColor = pw.color;
+      ctx.font = '28px serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.translate(pw.x, pw.y + bob);
+      ctx.rotate(pw.rot);
+      ctx.fillText(pw.emoji, 0, 0);
+      ctx.restore();
+    });
+
+    // Asteroids
+    this.asteroids.forEach(a => {
+      ctx.save();
+      ctx.translate(a.x, a.y);
+      ctx.rotate(a.rot);
+      if (a.isBlackHole) {
+        ctx.shadowBlur = 30;
+        ctx.shadowColor = '#aa00ff';
+      } else {
+        ctx.shadowBlur = 8;
+        ctx.shadowColor = a.color;
+      }
+      ctx.font = `${a.r*2.2}px serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(a.emoji, 0, 0);
+      ctx.restore();
+    });
+
+    // Player trail
+    const p = this.player;
+    p.trail.forEach((pt, i) => {
+      const alpha = (1 - i/p.trail.length) * 0.4;
+      const size = (1 - i/p.trail.length) * 12;
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = this.speedBoost ? '#ffd700' : '#00d4ff';
+      ctx.shadowBlur = 10;
+      ctx.shadowColor = this.speedBoost ? '#ffd700' : '#00d4ff';
+      ctx.beginPath();
+      ctx.arc(pt.x, pt.y, size, 0, Math.PI*2);
+      ctx.fill();
+      ctx.restore();
+    });
+
+    // Player ship
+    ctx.save();
+    if (this.invincible && Math.floor(this.tick/6) % 2 === 0) {
+      ctx.globalAlpha = 0.4;
+    }
+    ctx.font = `${p.w}px serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.shadowBlur = 20;
+    ctx.shadowColor = this.speedBoost ? '#ffd700' : '#00d4ff';
+    ctx.fillText(p.skin, p.x, p.y);
+    ctx.restore();
+
+    // Shield ring
+    if (this.shield > 0) {
+      ctx.save();
+      ctx.globalAlpha = 0.25 + 0.15*Math.sin(this.tick*0.08);
+      ctx.strokeStyle = '#00d4ff';
+      ctx.lineWidth = 2.5;
+      ctx.shadowBlur = 15;
+      ctx.shadowColor = '#00d4ff';
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.w*0.8, 0, Math.PI*2*(this.shield/100));
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Invincibility ring
+    if (this.invincible) {
+      ctx.save();
+      ctx.globalAlpha = 0.5;
+      ctx.strokeStyle = '#ff2d55';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([5,5]);
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.w*0.7, this.tick*0.1, this.tick*0.1 + Math.PI*2);
+      ctx.stroke();
+      ctx.restore();
+    }
+  },
+
+};
+
+// Init on load
+window.addEventListener('load', () => {
+  Game.init();
+  Game.loadBest();
+});
+</script>
+</body>
+</html>
